@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VideoResizer — Offline</title>
+  <link rel="icon" href="favicon.png">
+  <style>
+    :root{
+      --bg: #0f1220;
+      --panel: #14182c;
+      --card: #101530;
+      --text: #e9ecf3;
+      --muted: #9aa3b6;
+      --accent: #7ae0ff;
+      --accent-2: #86efac;
+      --danger: #ef476f;
+      --warn: #ffd166;
+      --radius: 18px;
+      --shadow: 0 12px 28px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box }
+    html, body { height: 100% }
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 70% 10%, #1a1f3a 0%, #0f1220 60%);
+      color: var(--text);
+      display:grid; grid-template-rows: auto 1fr; gap:14px; padding: 16px; overflow:hidden;
+    }
+    header{
+      display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    }
+    .title{ font-weight: 900; letter-spacing:.3px; font-size: 20px }
+    .sub{ color: var(--muted); font-size: 12px }
+
+    .app{ display:grid; grid-template-columns: 360px 1fr 320px; gap:14px; height: calc(100vh - 80px) }
+    @media (max-width: 1180px){ .app{ grid-template-columns: 1fr; height:auto } }
+
+    .card{
+      background: linear-gradient(180deg,#151b37,#0f142c);
+      border: 1px solid #2a315a;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+    }
+    .card h3{ margin:0 0 10px; font-size: 14px; letter-spacing:.2px }
+
+    .left, .right{ display:grid; gap:12px; align-content:start }
+
+    .field{ display:grid; gap:6px; margin-bottom:8px }
+    .row{ display:flex; gap:8px; align-items:center }
+    label{ font-size:12px; color: var(--muted) }
+    input[type="text"], input[type="number"], select {
+      background:#0b0f22; border:1px solid #2a315a; border-radius:12px; padding:10px 12px; color:var(--text); width:100%;
+    }
+    input[type="color"]{ width:46px; height:36px; border-radius:10px; border:1px solid #2a315a; background:#0b0f22 }
+    input[type="range"]{ width:100% }
+    .btn{
+      background:#1b2141; color:var(--text); border:1px solid #2a315a; border-radius:12px; padding:10px 14px; font-weight:800; cursor:pointer;
+      transition: transform .08s ease, background .2s ease;
+    }
+    .btn:hover{ transform: translateY(-1px); background:#202a58 }
+    .btn.danger{ background:#381a25; border-color:#642236 }
+    .grid2{ display:grid; grid-template-columns: 1fr 1fr; gap:8px }
+
+    /* Preview */
+    .preview-wrap{ position:relative; display:grid; place-items:center; min-height:360px; overflow:hidden }
+    canvas#preview{ width:100%; max-height:68vh; background:#070a18; border-radius:12px; border:1px solid #2a315a }
+    .guide{ position:absolute; inset: 12px; border:2px dashed rgba(255,255,255,.15); border-radius:12px; pointer-events:none }
+    .safe{ position:absolute; border: 2px solid rgba(255,255,255,.15); border-radius:8px; pointer-events:none }
+    .overlayInfo{ position:absolute; bottom:10px; left:10px; font-size:12px; color:var(--muted); background: rgba(10,13,29,.6); padding:6px 8px; border-radius:10px; }
+
+    .timeline{ display:grid; gap:6px }
+    .progress{ height:8px; background:#0b0f22; border:1px solid #2a315a; border-radius:999px; overflow:hidden }
+    .bar{ height:100%; width:0%; background: linear-gradient(90deg, #7ae0ff, #86efac) }
+
+    .log{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size:12px; background:#0b0f22; border:1px solid #2a315a; padding:10px; border-radius:10px; max-height:180px; overflow:auto }
+
+    .badge{ font-size:11px; color:#0f1220; background:linear-gradient(90deg,#7ae0ff,#86efac); padding:3px 8px; border-radius:999px; font-weight:800 }
+
+    /* Player controls overlay */
+    .player-controls{
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: rgba(10,13,29,0.6);
+      z-index: 40;
+    }
+    .player-controls .btn{ padding: 8px 12px; font-weight: 900; font-size: 14px; min-width: 48px; text-align: center }
+
+    .scrub{
+      position:absolute; left:12px; right:12px; bottom:60px; height:10px; display:flex; align-items:center; gap:8px; z-index:40;
+    }
+    .scrub .bar-bg{ flex:1; height:6px; background: rgba(11,15,34,0.9); border-radius:6px; border:1px solid #2a315a; overflow:hidden; cursor:pointer }
+    .scrub .fill{ height:100%; width:0%; background: linear-gradient(90deg,#7ae0ff,#86efac) }
+    .time{ color:var(--muted); font-size:12px; min-width:110px; text-align:right }
+
+    .big-play{
+      position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; z-index:30;
+    }
+    .big-play button{ pointer-events:auto; background: rgba(0,0,0,0.5); border: none; color: white; font-size:42px; width:96px; height:96px; border-radius:999px; display:grid; place-items:center; }
+
+    .controls-row{ display:flex; gap:8px; align-items:center }
+    .small{ font-size:13px }
+    input[type=range].vol{ width:90px }
+
+    @media (max-width:600px){ .player-controls{ bottom:6px; padding:6px } .scrub{ bottom:56px } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="title">VideoResizer <span class="badge">Offline</span></div>
+      <div class="sub">HTML/CSS/JS — Back-endsiz. Lokal fayllar bilan ishlaydi, Internet shart emas. Owner: Murodbek Tuychiyev</div>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnExport">Export</button>
+      <button class="btn" id="btnStop">Stop</button>
+      <a class="btn" id="btnDownload" download style="display:none">Download</a>
+    </div>
+  </header>
+
+  <div class="app">
+    <div class="left card">
+      <h3>1)  Video tanlang</h3>
+      <div class="field"><input type="file" id="file" accept="video/*"></div>
+      <div class="grid2">
+        <div class="field">
+          <label>Platforma modeli</label>
+          <select id="preset"></select>
+        </div>
+        <div class="field">
+          <label>FPS</label>
+          <input type="number" id="fps" min="10" max="120" value="30">
+        </div>
+      </div>
+      <div class="field">
+        <label>Sifat (Resolution)</label>
+        <select id="quality">
+          <option value="keep" selected>Preset o‘lchami (o‘zgartirmaslik)</option>
+          <option value="360p">360p — past</option>
+          <option value="480p">480p — SD</option>
+          <option value="720p">720p — HD</option>
+          <option value="1080p">1080p — Full HD</option>
+          <option value="1440p">1440p — 2K</option>
+          <option value="2160p">2160p — 4K</option>
+          <option value="4320p">4320p — 8K</option>
+        </select>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Chiqish kengligi (px)</label><input type="number" id="outW" min="128" max="8192" value="1080"></div>
+        <div class="field"><label>Chiqish balandligi (px)</label><input type="number" id="outH" min="128" max="8192" value="1920"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Rejim</label>
+          <select id="mode">
+            <option value="contain">Contain (letterbox)</option>
+            <option value="cover" selected>Cover (crop)</option>
+            <option value="stretch">Stretch</option>
+          </select>
+        </div>
+        <div class="field"><label>Fon rangi</label><input type="color" id="bg" value="#000000"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Joylash (X)</label><input type="range" id="posX" min="-100" max="100" value="0"></div>
+        <div class="field"><label>Joylash (Y)</label><input type="range" id="posY" min="-100" max="100" value="0"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Audio</label>
+          <select id="audio">
+            <option value="keep" selected>Saqlash</option>
+            <option value="mute">O‘chirish</option>
+          </select>
+        </div>
+        <div class="field"><label>Kodek (avto)</label>
+          <select id="codec"></select>
+        </div>
+      </div>
+      <div class="timeline">
+        <div class="row" style="justify-content:space-between">
+          <div class="sub" id="meta">Video yuklanmagan</div>
+          <div class="sub" id="status">Tayyor</div>
+        </div>
+        <div class="progress"><div class="bar" id="progress"></div></div>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+
+    <div class="card preview-wrap">
+      <canvas id="preview" width="1080" height="1920" aria-label="preview"></canvas>
+      <div class="guide"></div>
+      <div id="safe" class="safe" style="display:none"></div>
+      <div class="overlayInfo" id="overlayInfo"></div>
+
+      <!-- scrub/progress -->
+      <div class="scrub" id="scrub">
+        <div class="bar-bg" id="scrubBar"><div class="fill" id="scrubFill"></div></div>
+        <div class="time" id="time">00:00 / 00:00</div>
+      </div>
+
+      <!-- controls -->
+      <div class="player-controls" id="playerControls">
+        <button id="playToggle" class="btn" title="Play / Pause">▶</button>
+        <div class="controls-row">
+          <button id="muteBtn" class="btn small" title="Mute">🔊</button>
+          <input class="vol" id="vol" type="range" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div class="controls-row">
+          <label class="small" for="speedSel">x</label>
+          <select id="speedSel" class="small">
+            <option value="0.5">0.5</option>
+            <option value="0.75">0.75</option>
+            <option value="1" selected>1</option>
+            <option value="1.25">1.25</option>
+            <option value="1.5">1.5</option>
+            <option value="2">2</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="big-play" id="bigPlayWrap" aria-hidden="true">
+        <button id="bigPlay">▶</button>
+      </div>
+    </div>
+
+    <div class="right card">
+      <h3>2) Qo‘shimcha sozlamalar</h3>
+      <div class="field">
+        <label>Safe Area (platform UI yopadigan joylar)</label>
+        <div class="row">
+          <input type="checkbox" id="toggleSafe"> <span class="sub">Ko‘rsatish</span>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Yuqa (px)</label><input type="number" id="safeTop" value="0"></div>
+        <div class="field"><label>Past (px)</label><input type="number" id="safeBottom" value="0"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Chap (px)</label><input type="number" id="safeLeft" value="0"></div>
+        <div class="field"><label>O‘ng (px)</label><input type="number" id="safeRight" value="0"></div>
+      </div>
+
+      <h3>3) Eksport</h3>
+      <div class="field">
+        <label>Video bitrate (kbps)</label>
+        <input type="number" id="vbit" value="6000" min="500" max="40000">
+      </div>
+      <div class="field">
+        <label>Audio bitrate (kbps)</label>
+        <input type="number" id="abit" value="128" min="0" max="512">
+      </div>
+      <div class="field">
+        <label>Fayl nomi</label>
+        <input type="text" id="filename" value="videoresizer-output">
+      </div>
+      <div class="sub">Eslatma: MP4 eksport faqat brauzer qo‘llasa ishlaydi. Aks holda WEBM bo‘ladi.</div>
+    </div>
+  </div>
+
+  <!-- Yashirin video manbai -->
+  <video id="src" playsinline style="display:none"></video>
+
+  <script>
+  // ====== UTIL ======
+  const $ = s => document.querySelector(s);
+  const log = (m) => { const el = $('#log'); el.textContent += (m + "\n"); el.scrollTop = el.scrollHeight; };
+
+  const presets = [
+    {id:'yt-16-9', name:'YouTube Video 16:9 (1920x1080)', w:1920, h:1080, fps:30, safe:{top:0,bottom:0,left:0,right:0}},
+    {id:'shorts-9-16', name:'YouTube Shorts 9:16 (1080x1920)', w:1080, h:1920, fps:30, safe:{top:160,bottom:280,left:0,right:0}},
+    {id:'reels-9-16', name:'Instagram Reels 9:16 (1080x1920)', w:1080, h:1920, fps:30, safe:{top:180,bottom:300,left:0,right:0}},
+    {id:'ig-square', name:'Instagram Feed Square 1:1 (1080x1080)', w:1080, h:1080, fps:30, safe:{top:0,bottom:0,left:0,right:0}},
+    {id:'tiktok-9-16', name:'TikTok 9:16 (1080x1920)', w:1080, h:1920, fps:30, safe:{top:180,bottom:260,left:0,right:0}},
+    {id:'x-720p', name:'X/Twitter 16:9 (1280x720)', w:1280, h:720, fps:30, safe:{top:0,bottom:0,left:0,right:0}},
+    {id:'custom', name:'Custom', w:1080, h:1920, fps:30, safe:{top:0,bottom:0,left:0,right:0}},
+  ];
+
+  // === Quality levels and suggested bitrates (kbps) ===
+  const qualityTable = {
+    landscape: {
+      '360p':  {w:640,  h:360,  vbit:1200},
+      '480p':  {w:854,  h:480,  vbit:2000},
+      '720p':  {w:1280, h:720,  vbit:3500},
+      '1080p': {w:1920, h:1080, vbit:6000},
+      '1440p': {w:2560, h:1440, vbit:12000},
+      '2160p': {w:3840, h:2160, vbit:25000},
+      '4320p': {w:7680, h:4320, vbit:60000},
+    },
+    portrait: {
+      '360p':  {w:360,  h:640,  vbit:1200},
+      '480p':  {w:480,  h:854,  vbit:2000},
+      '720p':  {w:720,  h:1280, vbit:3500},
+      '1080p': {w:1080, h:1920, vbit:6000},
+      '1440p': {w:1440, h:2560, vbit:12000},
+      '2160p': {w:2160, h:3840, vbit:25000},
+      '4320p': {w:4320, h:7680, vbit:60000},
+    },
+    square: {
+      '360p':  {w:360,  h:360,  vbit:1200},
+      '480p':  {w:480,  h:480,  vbit:2000},
+      '720p':  {w:720,  h:720,  vbit:3500},
+      '1080p': {w:1080, h:1080, vbit:6000},
+      '1440p': {w:1440, h:1440, vbit:12000},
+      '2160p': {w:2160, h:2160, vbit:25000},
+      '4320p': {w:4320, h:4320, vbit:60000},
+    }
+  };
+
+  const codecOptions = [];
+  if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')) codecOptions.push({mt:'video/mp4;codecs=avc1', label:'MP4 (H.264, if supported)'});
+  if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) codecOptions.push({mt:'video/webm;codecs=vp9', label:'WEBM (VP9)'});
+  if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('video/webm;codecs=vp8')) codecOptions.push({mt:'video/webm;codecs=vp8', label:'WEBM (VP8)'});
+  if (codecOptions.length===0) codecOptions.push({mt:'video/webm', label:'WEBM (default)'});
+
+  // UI init
+  const presetSel = $('#preset');
+  presets.forEach(p=>{ const opt=document.createElement('option'); opt.value=p.id; opt.textContent=p.name; presetSel.appendChild(opt); });
+  const codecSel = $('#codec');
+  codecOptions.forEach(o=>{ const opt=document.createElement('option'); opt.value=o.mt; opt.textContent=o.label; codecSel.appendChild(opt); });
+  codecSel.value = codecOptions[0].mt;
+
+  const v = $('#src');
+  const canvas = $('#preview');
+  const ctx = canvas.getContext('2d');
+  let drawRAF, rVFC;
+
+  const playToggle = $('#playToggle');
+  const bigPlay = $('#bigPlay');
+  const bigPlayWrap = $('#bigPlayWrap');
+  const scrubBar = $('#scrubBar');
+  const scrubFill = $('#scrubFill');
+  const timeEl = $('#time');
+  const muteBtn = $('#muteBtn');
+  const vol = $('#vol');
+  const speedSel = $('#speedSel');
+
+  const state = {
+    mode: 'cover', bg: '#000000', outW: 1080, outH: 1920, fps: 30,
+    posX: 0, posY: 0,
+    dragging: false, dragStart: null,
+    safe: {top:0,bottom:0,left:0,right:0},
+    recording: false, chunks: [], rec: null, stream: null,
+    audio: 'keep', codec: codecOptions[0].mt,
+  };
+
+  // Helpers
+  function setCanvasSize(w,h){ canvas.width=w; canvas.height=h; }
+
+  function applyPreset(){
+    const id = presetSel.value;
+    const p = presets.find(x=>x.id===id) || presets[0];
+    $('#outW').value = p.w; $('#outH').value = p.h; $('#fps').value = p.fps;
+    $('#safeTop').value=p.safe.top; $('#safeBottom').value=p.safe.bottom; $('#safeLeft').value=p.safe.left; $('#safeRight').value=p.safe.right; $('#toggleSafe').checked = (p.safe.top||p.safe.bottom||p.safe.left||p.safe.right)>0;
+    syncStateFromUI();
+  }
+
+  function syncStateFromUI(){
+    state.outW = +$('#outW').value; state.outH = +$('#outH').value; state.fps = +$('#fps').value;
+    state.mode = $('#mode').value; state.bg = $('#bg').value;
+    state.posX = +$('#posX').value; state.posY = +$('#posY').value;
+    state.audio = $('#audio').value; state.codec = $('#codec').value;
+    state.safe.top = +$('#safeTop').value; state.safe.bottom = +$('#safeBottom').value; state.safe.left = +$('#safeLeft').value; state.safe.right = +$('#safeRight').value;
+
+    // Apply quality if selected
+    const q = $('#quality')?.value;
+    if (q && q !== 'keep'){
+      const ar = state.outW / state.outH;
+      const orientation = ar > 1.05 ? 'landscape' : (ar < 0.95 ? 'portrait' : 'square');
+      const table = qualityTable[orientation] || qualityTable.landscape;
+      const item = table[q];
+      if (item){
+        const ratio = state.outW / state.outH;
+        let w = item.w, h = item.h;
+        const targetW = Math.round(h * ratio);
+        const targetH = h;
+        state.outW = Math.min(8192, Math.max(128, orientation==='square'? h : (ratio>1? item.w : targetW)));
+        state.outH = Math.min(8192, Math.max(128, orientation==='square'? h : (ratio>1? item.h : targetH)));
+        $('#outW').value = state.outW; $('#outH').value = state.outH;
+        $('#vbit').value = item.vbit;
+      }
+    }
+
+    setCanvasSize(state.outW, state.outH);
+    updateSafeRect();
+    updateOverlayInfo();
+  }
+
+  function updateOverlayInfo(){
+    $('#overlayInfo').textContent = `${state.outW}×${state.outH} • ${state.mode.toUpperCase()} • ${state.fps}fps`;
+  }
+
+  function updateSafeRect(){
+    const s = $('#safe');
+    if ($('#toggleSafe').checked){
+      s.style.display = 'block';
+      s.style.top = state.safe.top + 'px';
+      s.style.bottom = state.safe.bottom + 'px';
+      s.style.left = state.safe.left + 'px';
+      s.style.right = state.safe.right + 'px';
+    } else s.style.display = 'none';
+  }
+
+  function fitRect(srcW, srcH, dstW, dstH, mode, posX, posY){
+    if (mode === 'stretch'){
+      return {dw: dstW, dh: dstH, dx: 0, dy: 0};
+    }
+    const scaleContain = Math.min(dstW/srcW, dstH/srcH);
+    const scaleCover = Math.max(dstW/srcW, dstH/srcH);
+    const scale = (mode==='contain')? scaleContain : scaleCover;
+    const w = Math.round(srcW*scale), h = Math.round(srcH*scale);
+    const maxX = Math.max(0, Math.floor((w - dstW)/2));
+    const maxY = Math.max(0, Math.floor((h - dstH)/2));
+    const dx = Math.floor((dstW - w)/2) + Math.floor(maxX * (posX/100));
+    const dy = Math.floor((dstH - h)/2) + Math.floor(maxY * (posY/100));
+    return {dw:w, dh:h, dx, dy};
+  }
+
+  function draw(){
+    if (!v.videoWidth) { ctx.fillStyle = '#070a18'; ctx.fillRect(0,0,canvas.width,canvas.height); return; }
+    ctx.fillStyle = state.bg; ctx.fillRect(0,0,canvas.width,canvas.height);
+    const {dw, dh, dx, dy} = fitRect(v.videoWidth, v.videoHeight, canvas.width, canvas.height, state.mode, state.posX, state.posY);
+    ctx.drawImage(v, dx, dy, dw, dh);
+  }
+
+  function loop(){
+    draw();
+    updateScrub();
+    drawRAF = requestAnimationFrame(loop);
+  }
+
+  function startPreview(){
+    cancelAnimationFrame(drawRAF);
+    if ('requestVideoFrameCallback' in HTMLVideoElement.prototype){
+      const step = (now, meta)=>{ draw(); updateScrub(); rVFC = v.requestVideoFrameCallback(step); };
+      rVFC = v.requestVideoFrameCallback(step);
+    } else {
+      loop();
+    }
+  }
+
+  function stopPreview(){ cancelAnimationFrame(drawRAF); if (rVFC) cancelVideoFrameCallback(rVFC); }
+
+  // File load
+  $('#file').addEventListener('change', (e)=>{
+    const file = e.target.files?.[0]; if (!file) return;
+    const url = URL.createObjectURL(file);
+    v.src = url; v.muted = true; v.loop = false; v.playbackRate = 1.0;
+    v.onloadedmetadata = ()=>{
+      $('#meta').textContent = `Manba: ${v.videoWidth}×${v.videoHeight} • ${Math.round(v.duration)}s`;
+      startPreview();
+      // show big play button
+      bigPlayWrap.style.display = 'grid';
+      updateTimeDisplay();
+    };
+    v.onended = ()=>{ if(state.recording){ stopExport(); } playToggle.textContent='▶'; bigPlay.textContent='▶'; bigPlayWrap.style.display='grid'; };
+  });
+
+  presetSel.addEventListener('change', ()=>{ $('#quality').value='keep'; applyPreset(); });
+  ['outW','outH','fps','mode','bg','posX','posY','audio','codec','safeTop','safeBottom','safeLeft','safeRight','toggleSafe','quality']
+    .forEach(id=> document.getElementById(id).addEventListener('input', ()=>{ syncStateFromUI(); }));
+
+  applyPreset();
+
+  // Drag to reposition (cover mode)
+  let lastDragTs=0;
+  canvas.addEventListener('pointerdown', (e)=>{
+    state.dragging = true; state.dragStart = {x:e.clientX, y:e.clientY, px:state.posX, py:state.posY}; canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e)=>{
+    if (!state.dragging) return; const dx = e.clientX - state.dragStart.x; const dy = e.clientY - state.dragStart.y;
+    const scale = 100 / Math.max(canvas.width, canvas.height);
+    state.posX = Math.max(-100, Math.min(100, state.dragStart.px + dx*scale));
+    state.posY = Math.max(-100, Math.min(100, state.dragStart.py + dy*scale));
+    $('#posX').value = state.posX; $('#posY').value = state.posY;
+  });
+  canvas.addEventListener('pointerup', (e)=>{ state.dragging=false; canvas.releasePointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerleave', ()=>{ state.dragging=false; });
+
+  // ===== EXPORT via MediaRecorder (Canvas + (optional) Audio) =====
+  let progressBar = $('#progress');
+
+  async function startExport(){
+    if (!v.src){ alert('Avval video fayl tanlang.'); return; }
+    if (state.recording){ return; }
+    syncStateFromUI();
+
+    v.currentTime = 0; try{ await v.play(); }catch(err){ await v.play(); }
+    v.muted = (state.audio==='mute');
+
+    const canvasStream = canvas.captureStream(state.fps);
+    const tracks = [...canvasStream.getVideoTracks()];
+    if (state.audio==='keep'){
+      try{
+        const vs = v.captureStream();
+        const at = vs.getAudioTracks();
+        if (at.length) tracks.push(at[0]); else log('Audio trek topilmadi, tovushsiz eksport qilinadi.');
+      }catch(err){ log('Audio captureStream qo‘llanmaydi, tovushsiz eksport.'); }
+    }
+    const stream = new MediaStream(tracks);
+
+    const vbps = Math.max(500_000, (+$('#vbit').value * 1000));
+    const abps = Math.max(0, (+$('#abit').value * 1000));
+
+    let options = { mimeType: state.codec, videoBitsPerSecond: vbps };
+    if (state.audio==='keep') options.audioBitsPerSecond = abps;
+
+    let rec;
+    try{ rec = new MediaRecorder(stream, options); }
+    catch(err){
+      log('Tanlangan codec ishlamadi, fallback WEBM.');
+      rec = new MediaRecorder(stream, { mimeType: 'video/webm', videoBitsPerSecond: vbps, audioBitsPerSecond: abps });
+    }
+
+    state.recording = true; state.chunks = []; state.rec = rec; state.stream = stream;
+    $('#status').textContent = 'Eksport ketmoqda…'; log('Eksport boshlandi.');
+    $('#btnDownload').style.display = 'none';
+
+    rec.ondataavailable = (e)=>{ if (e.data && e.data.size>0) state.chunks.push(e.data); };
+    rec.onstop = ()=>{
+      const blob = new Blob(state.chunks, { type: rec.mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = $('#btnDownload');
+      a.href = url;
+      const ext = rec.mimeType.includes('mp4')? 'mp4' : 'webm';
+      a.download = `${$('#filename').value || 'videoresizer-output'}.${ext}`;
+      a.style.display = 'inline-block';
+      $('#status').textContent = `Tayyor (${ext.toUpperCase()}, ${(blob.size/1024/1024).toFixed(1)} MB)`;
+      log('Eksport tugadi. Faylni yuklab oling.');
+      state.recording = false;
+      stream.getTracks().forEach(t=>t.stop());
+    };
+
+    const dur = v.duration || 0; progressBar.style.width = '0%';
+    const progInt = setInterval(()=>{
+      if (!state.recording){ clearInterval(progInt); return; }
+      const p = dur? (v.currentTime/dur*100) : 0; progressBar.style.width = p.toFixed(1)+'%';
+    }, 100);
+
+    rec.start(250);
+  }
+
+  function stopExport(){
+    if (!state.recording) return;
+    $('#status').textContent = 'Finalizatsiya…';
+    try{ state.rec.stop(); }catch(err){}
+    state.recording = false;
+  }
+
+  $('#btnExport').addEventListener('click', startExport);
+  $('#btnStop').addEventListener('click', stopExport);
+
+  // ===== Player UI logic =====
+  function formatTime(s){ if (!isFinite(s)) return '00:00'; const mm = Math.floor(s/60); const ss = Math.floor(s%60); return `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`; }
+
+  function updateTimeDisplay(){
+    const cur = isFinite(v.currentTime)? v.currentTime : 0;
+    const dur = isFinite(v.duration)? v.duration : 0;
+    timeEl.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+    const pct = dur? (cur/dur*100) : 0;
+    scrubFill.style.width = pct + '%';
+  }
+
+  function updateScrub(){ updateTimeDisplay(); }
+
+  // Play/pause
+  function togglePlay(){
+    if (!v.src) return;
+    if (v.paused || v.ended){
+      v.play().catch(()=>{});
+    } else v.pause();
+  }
+
+  playToggle.addEventListener('click', ()=>{ togglePlay(); });
+  bigPlay.addEventListener('click', ()=>{ togglePlay(); bigPlayWrap.style.display='none'; });
+
+  v.addEventListener('play', ()=>{ playToggle.textContent='⏸'; bigPlay.textContent='⏸'; bigPlayWrap.style.display='none'; });
+  v.addEventListener('pause', ()=>{ playToggle.textContent='▶'; bigPlay.textContent='▶'; bigPlayWrap.style.display='grid'; });
+  v.addEventListener('ended', ()=>{ playToggle.textContent='▶'; bigPlay.textContent='▶'; bigPlayWrap.style.display='grid'; });
+
+  // clicking canvas toggles play unless dragging
+  canvas.addEventListener('click', (e)=>{ if (state.dragging) return; togglePlay(); });
+
+  // scrub / seek
+  let seeking = false;
+  scrubBar.addEventListener('pointerdown', (e)=>{
+    seeking = true; handleSeek(e);
+    window.addEventListener('pointermove', handleSeek);
+    window.addEventListener('pointerup', ()=>{ seeking=false; window.removeEventListener('pointermove', handleSeek); }, { once:true });
+  });
+  function handleSeek(e){
+    const rect = scrubBar.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const pct = x / rect.width;
+    const dur = isFinite(v.duration)? v.duration : 0;
+    if (dur){ v.currentTime = pct * dur; updateTimeDisplay(); }
+  }
+
+  // volume / mute
+  vol.addEventListener('input', ()=>{ v.volume = parseFloat(vol.value); updateMuteIcon(); });
+  muteBtn.addEventListener('click', ()=>{ v.muted = !v.muted; updateMuteIcon(); });
+  function updateMuteIcon(){ muteBtn.textContent = (v.muted || v.volume===0) ? '🔇' : '🔊'; vol.value = v.volume; }
+
+  // speed
+  speedSel.addEventListener('change', ()=>{ v.playbackRate = parseFloat(speedSel.value); });
+
+  // keyboard shortcuts
+  window.addEventListener('keydown', (e)=>{
+    if (e.code === 'Space'){ e.preventDefault(); togglePlay(); }
+    if (e.code === 'ArrowRight') { v.currentTime = Math.min(v.duration||0, v.currentTime + 5); }
+    if (e.code === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 5); }
+    if (e.code === 'ArrowUp') { v.volume = Math.min(1, v.volume + 0.05); updateMuteIcon(); }
+    if (e.code === 'ArrowDown') { v.volume = Math.max(0, v.volume - 0.05); updateMuteIcon(); }
+  });
+
+  // update scrub while playing
+  v.addEventListener('timeupdate', updateScrub);
+  v.addEventListener('loadedmetadata', updateScrub);
+
+  // Main draw loop always running for preview
+  loop();
+  </script>
+</body>
+</html>
